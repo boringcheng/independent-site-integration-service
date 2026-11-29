@@ -30,3 +30,31 @@ TERMINAL_STATUSES: tuple[TaskStatus, ...] = (
     TaskStatus.SUCCESS,
     TaskStatus.FAILED,
 )
+
+
+class JobStatus(StrEnum):
+    PENDING = "PENDING"
+    RUNNING = "RUNNING"
+    SUCCESS = "SUCCESS"
+    FAILED = "FAILED"
+
+
+class ChunkStatus(StrEnum):
+    PENDING = "PENDING"
+    RUNNING = "RUNNING"
+    RETRY_WAIT = "RETRY_WAIT"
+    SUCCESS = "SUCCESS"
+    FAILED = "FAILED"
+
+
+# 可以被 worker 领取的分片状态
+CLAIMABLE_CHUNK_STATUSES: tuple[ChunkStatus, ...] = (
+    ChunkStatus.PENDING,
+    ChunkStatus.RETRY_WAIT,
+)
+
+# 还在进行中的作业状态
+ACTIVE_JOB_STATUSES: tuple[JobStatus, ...] = (
+    JobStatus.PENDING,
+    JobStatus.RUNNING,
+)
