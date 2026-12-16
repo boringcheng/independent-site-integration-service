@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     lease_seconds: int = 20
     lease_grace_seconds: int = 2
 
+    # 失败重试的指数退避：base * 2^(attempts - 1)，上限 max。
+    retry_base_seconds: int = 30
+    retry_max_seconds: int = 600
+
     webhook_secret: str = "dev_secret"
     max_attempts: int = 3
 
