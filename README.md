@@ -3,8 +3,8 @@
 面向 Shopify / SHOPLINE 等独立站平台的多店铺数据集成服务。核心不是"调通 API"，
 而是把多店铺同步做成一个**有顺序、有租约、能恢复、能扩展**的后端任务系统。
 
-> 状态：**M1 数据层已完成，下一步 M2 调度核心**。已落地店铺、任务队列、
-> 作业与分片模型及迁移，调度与租约逻辑按里程碑逐步加入（见 [Roadmap](#roadmap)）。
+> 状态：**M2 调度核心已完成，下一步 M3**。已落地店铺、任务队列、作业与分片模型，
+> 以及领取、租约、Fencing、回收和状态机（见 [Roadmap](#roadmap)）。
 
 ## 技术栈
 
@@ -67,8 +67,8 @@ scripts/
 | --- | --- | --- |
 | M0 | 工程基线：git / 规范 / lint / 类型 / 测试 / CI / ADR | ✅ 已完成 |
 | M1 | 领域模型 + Alembic 迁移 + 仓储层单测（shops / task_queue / jobs+chunks） | ✅ 已完成 |
-| M2 | 店铺级队列、租约、Fencing、状态机（并发测试） | ⏳ 下一步 |
-| M3 | 分片作业（Barrier/Publish）、Webhook 幂等、FastAPI 端点 | ⏳ |
+| M2 | 店铺级队列、租约、Fencing、状态机（并发测试） | ✅ 已完成 |
+| M3 | 分片作业（Barrier/Publish）、Webhook 幂等、FastAPI 端点 | ⏳ 下一步 |
 | M4 | Worker 运行时、可观测性、demo 与 chaos 演示 | ⏳ |
 | M5 | 文档定稿、面试问答材料 | ⏳ |
 
@@ -77,6 +77,8 @@ scripts/
 - [PRD v0.1 产品需求与初始决策记录](docs/product/PRD.md)
 - [ADR-0001 架构与调度权威源](docs/adr/0001-architecture.md)
 - [ADR-0002 测试策略](docs/adr/0002-testing.md)
+- [ADR-0003 领取、租约与 Fencing](docs/adr/0003-lease-fencing.md)
+- [M2-01 Spec 领取、租约与 Fencing](docs/specs/M2-01-claim-lease/spec.md)
 - [依赖库详解](docs/learning/libraries.md)
 - [贡献指南](CONTRIBUTING.md)
 - [本地环境](docs/local-env.md)

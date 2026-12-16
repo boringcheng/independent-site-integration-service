@@ -1,6 +1,6 @@
 # SPEC M2-01：店铺任务领取、租约与 Fencing
 
-- 状态：approved
+- 状态：implemented
 - 里程碑：M2
 - 关联 ADR：[ADR-0003](../../adr/0003-lease-fencing.md)
 - 测试文件：`tests/test_claim_lease.py`
