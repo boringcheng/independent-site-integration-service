@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import timedelta
 from uuid import uuid4
 
 import pytest
@@ -35,6 +36,17 @@ def _make_shop(engine: Engine) -> int:
         session.add(shop)
         session.commit()
         return shop.id
+
+
+def _running_task(shop_id: int, task_type: str, token: str) -> ShopTaskQueue:
+    return ShopTaskQueue(
+        shop_id=shop_id,
+        task_type=task_type,
+        status=TaskStatus.RUNNING,
+        lease_token=token,
+        lease_expires_at=utcnow() + timedelta(seconds=60),
+        run_epoch=1,
+    )
 
 
 def test_enqueue_defaults(engine: Engine, schema: None) -> None:
@@ -88,10 +100,10 @@ def test_list_pending_excludes_terminal(engine: Engine, schema: None) -> None:
 def test_same_shop_two_running_rejected(engine: Engine, schema: None) -> None:
     shop_id = _make_shop(engine)
     with Session(engine) as session:
-        session.add(ShopTaskQueue(shop_id=shop_id, task_type="a", status=TaskStatus.RUNNING))
+        session.add(_running_task(shop_id, "a", "token-a"))
         session.flush()
 
-        session.add(ShopTaskQueue(shop_id=shop_id, task_type="b", status=TaskStatus.RUNNING))
+        session.add(_running_task(shop_id, "b", "token-b"))
         with pytest.raises(IntegrityError):
             session.flush()
 
@@ -101,8 +113,8 @@ def test_different_shops_can_both_run(engine: Engine, schema: None) -> None:
     shop_b = _make_shop(engine)
 
     with Session(engine) as session:
-        session.add(ShopTaskQueue(shop_id=shop_a, task_type="a", status=TaskStatus.RUNNING))
-        session.add(ShopTaskQueue(shop_id=shop_b, task_type="b", status=TaskStatus.RUNNING))
+        session.add(_running_task(shop_a, "a", "token-a"))
+        session.add(_running_task(shop_b, "b", "token-b"))
         session.commit()
 
         running = session.query(ShopTaskQueue).filter(

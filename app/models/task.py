@@ -33,8 +33,22 @@ class ShopTaskQueue(Base):
         # 同一店铺最多一个 RUNNING：生成列 + 唯一索引，交给数据库保证
         UniqueConstraint("active_shop_id", name="uq_running_shop"),
         CheckConstraint(f"status IN ({STATUS_VALUES})", name="ck_task_status"),
+        # RUNNING 必须持有完整租约；非 RUNNING 不允许残留租约
+        CheckConstraint(
+            "(status = 'RUNNING' AND lease_token IS NOT NULL AND lease_expires_at IS NOT NULL "
+            "AND run_epoch > 0) "
+            "OR (status <> 'RUNNING' AND lease_token IS NULL AND lease_expires_at IS NULL)",
+            name="ck_task_lease_state",
+        ),
+        CheckConstraint(
+            "attempts >= 0 AND attempts <= max_attempts",
+            name="ck_task_attempt_range",
+        ),
+        CheckConstraint("max_attempts > 0", name="ck_task_max_attempts"),
+        CheckConstraint("run_epoch >= 0", name="ck_task_run_epoch"),
         Index("ix_stq_shop_status_id", "shop_id", "status", "id"),
         Index("ix_stq_status_available", "status", "available_at"),
+        Index("ix_stq_status_lease_expiry", "status", "lease_expires_at"),
         {"mysql_charset": "utf8mb4", "mysql_collate": "utf8mb4_0900_ai_ci"},
     )
 

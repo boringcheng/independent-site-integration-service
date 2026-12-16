@@ -75,6 +75,8 @@ def _enqueue(
             max_attempts=max_attempts,
             delay_seconds=delay_seconds,
         )
+        # 测试夹具让任务立即可领取，避免 DATETIME 截断导致的秒级竞态。
+        task.available_at = _now() - timedelta(seconds=1)
         session.commit()
         return task.id
 
@@ -387,9 +389,7 @@ def test_ac_009_fail_retryable_and_permanent(engine: Engine, schema: None) -> No
     assert status == TaskStatus.RETRY_WAIT
     retry_task = _task(engine, retry_id)
     assert retry_task.status == TaskStatus.RETRY_WAIT
-    assert retry_task.available_at == t0 + timedelta(
-        seconds=1 + settings.retry_base_seconds
-    )
+    assert retry_task.available_at == t0 + timedelta(seconds=1 + settings.retry_base_seconds)
     assert retry_task.lease_token is None
     assert retry_task.lease_expires_at is None
     assert retry_task.attempts == 1
@@ -463,9 +463,7 @@ def test_ac_011_reap_respects_grace_and_rejects_stale(engine: Engine, schema: No
     assert _reap(engine, now=grace_now) == 0
     assert _task(engine, task_id).status == TaskStatus.RUNNING
 
-    reap_now = t0 + timedelta(
-        seconds=settings.lease_seconds + 1 + settings.lease_grace_seconds
-    )
+    reap_now = t0 + timedelta(seconds=settings.lease_seconds + 1 + settings.lease_grace_seconds)
     assert _reap(engine, now=reap_now) == 1
     task = _task(engine, task_id)
     assert task.status == TaskStatus.RETRY_WAIT
@@ -480,9 +478,7 @@ def test_ac_011_reap_respects_grace_and_rejects_stale(engine: Engine, schema: No
     assert _reap(engine, now=reap_now + timedelta(seconds=1)) == 0
 
 
-def test_ac_011_reap_max_attempts_and_ignores_non_running(
-    engine: Engine, schema: None
-) -> None:
+def test_ac_011_reap_max_attempts_and_ignores_non_running(engine: Engine, schema: None) -> None:
     shop_id = _make_shop(engine)
     t0 = _now()
     running_id = _add_task(
@@ -560,9 +556,7 @@ def test_ac_013_delayed_task_not_claimable_until_due(engine: Engine, schema: Non
     assert claimed.id == task_id
 
 
-def test_ac_014_stale_token_rejected_for_all_transitions(
-    engine: Engine, schema: None
-) -> None:
+def test_ac_014_stale_token_rejected_for_all_transitions(engine: Engine, schema: None) -> None:
     shop_id = _make_shop(engine)
     task_id = _enqueue(engine, shop_id)
     t0 = _now()
@@ -570,9 +564,7 @@ def test_ac_014_stale_token_rejected_for_all_transitions(
     assert old is not None
     settings = get_settings()
 
-    reap_now = t0 + timedelta(
-        seconds=settings.lease_seconds + settings.lease_grace_seconds + 1
-    )
+    reap_now = t0 + timedelta(seconds=settings.lease_seconds + settings.lease_grace_seconds + 1)
     assert _reap(engine, now=reap_now) == 1
     new = _claim(
         engine,
