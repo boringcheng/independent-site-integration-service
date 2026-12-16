@@ -19,6 +19,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture(scope="module")
 def schema(engine: Engine) -> Iterator[None]:
