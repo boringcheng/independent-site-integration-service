@@ -74,6 +74,7 @@ scripts/
 
 ## 设计文档
 
+- [PRD v0.1 产品需求与初始决策记录](docs/product/PRD.md)
 - [ADR-0001 架构与调度权威源](docs/adr/0001-architecture.md)
 - [ADR-0002 测试策略](docs/adr/0002-testing.md)
 - [依赖库详解](docs/learning/libraries.md)
