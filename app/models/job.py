@@ -2,8 +2,9 @@
 
 一个 job 由队列任务创建，内部拆成多个 chunk 并行执行：
 
-- ``sync_jobs.finished_chunks`` 是 Barrier 的依据：每完成一个分片就 +1，
-  最后一个完成者用条件更新把作业推进到 SUCCESS（发布逻辑在 M2）；
+- ``finished_chunks`` / ``failed_chunks`` 是 Barrier 的依据：分片进入终态时计数，
+  最后一个终态推进作业到 SUCCESS 或 FAILED，并回写任务状态；
+- 成功的作业由 ``published_at`` 条件更新保证只获得一次发布权；
 - ``sync_job_chunks`` 每片独立领取、独立重试，``UNIQUE(job_id, idx)`` 防止重复分片。
 
 外键策略：
@@ -43,10 +44,13 @@ class SyncJob(Base):
     __tablename__ = "sync_jobs"
     __table_args__ = (
         CheckConstraint(f"status IN ({JOB_STATUS_VALUES})", name="ck_sync_jobs_status"),
+        CheckConstraint("total_chunks > 0", name="ck_sync_jobs_total_chunks"),
         CheckConstraint(
-            "finished_chunks >= 0 AND finished_chunks <= total_chunks",
+            "finished_chunks >= 0 AND failed_chunks >= 0 "
+            "AND finished_chunks + failed_chunks <= total_chunks",
             name="ck_sync_jobs_progress",
         ),
+        UniqueConstraint("queue_id", name="uq_jobs_queue"),
         Index("ix_jobs_shop_status", "shop_id", "status"),
         {"mysql_charset": "utf8mb4", "mysql_collate": "utf8mb4_0900_ai_ci"},
     )
@@ -67,10 +71,12 @@ class SyncJob(Base):
 
     total_chunks: Mapped[int] = mapped_column(Integer, nullable=False)
     finished_chunks: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    failed_chunks: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class SyncJobChunk(Base):
@@ -81,7 +87,20 @@ class SyncJobChunk(Base):
             f"status IN ({CHUNK_STATUS_VALUES})",
             name="ck_sync_job_chunks_status",
         ),
-        Index("ix_chunks_status_id", "status", "id"),
+        CheckConstraint(
+            "(status = 'RUNNING' AND lease_token IS NOT NULL AND lease_expires_at IS NOT NULL "
+            "AND run_epoch > 0) "
+            "OR (status <> 'RUNNING' AND lease_token IS NULL AND lease_expires_at IS NULL)",
+            name="ck_chunks_lease_state",
+        ),
+        CheckConstraint(
+            "attempts >= 0 AND attempts <= max_attempts",
+            name="ck_chunks_attempt_range",
+        ),
+        CheckConstraint("max_attempts > 0", name="ck_chunks_max_attempts"),
+        CheckConstraint("run_epoch >= 0", name="ck_chunks_run_epoch"),
+        Index("ix_chunks_status_available", "status", "available_at", "id"),
+        Index("ix_chunks_status_lease_expiry", "status", "lease_expires_at"),
         {"mysql_charset": "utf8mb4", "mysql_collate": "utf8mb4_0900_ai_ci"},
     )
 
@@ -95,11 +114,13 @@ class SyncJobChunk(Base):
     status: Mapped[str] = mapped_column(String(16), default=ChunkStatus.PENDING, nullable=False)
 
     attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
     available_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
 
     # 分片级租约：worker 崩溃后，过期分片必须能被回收
     lease_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
     lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    run_epoch: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
 
     payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -90,7 +90,7 @@ WHERE id = :job_id
 Chunk 与 Task 使用同一套 Fencing 语义：
 
 - 领取时 `run_epoch + 1`；
-- `renew` / `complete` / `fail` / `mark_uncertain` 都校验 `lease_token + run_epoch`；
+- `renew` / `complete` / `fail` 都校验 `lease_token + run_epoch`；
 - 同时补 `max_attempts`，避免分片无限重试。
 
 ## 详细机制（推荐方案）
