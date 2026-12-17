@@ -111,7 +111,8 @@ Chunk 与 Task 使用同一套 Fencing 语义：
 - 分片条件：`status IN (PENDING, RETRY_WAIT)`、`available_at <= now`、`attempts < max_attempts`；
 - 不同分片可以并行，不要求作业内队首；
 - `ORDER BY id LIMIT 1 FOR UPDATE OF chunk SKIP LOCKED`；
-- 领取时写 `RUNNING`、租约、`run_epoch + 1`、`attempts + 1`。
+- 领取时写 `RUNNING`、租约、`run_epoch + 1`、`attempts + 1`；
+- **实现注意**：不要把 `EXISTS (SELECT ... FROM sync_jobs ...)` 放进同一条 `FOR UPDATE ... SKIP LOCKED` 语句。MySQL 8.4 在 `EXISTS` + 范围索引 + `LIMIT` 下会扩大锁范围，第二个 Worker 的 `SKIP LOCKED` 可能拿不到下一行（CI 的并发用例曾因此偶发只领到一个分片）。实现改为先用不带 job 子查询的语句锁一个分片，再用普通读校验 job 状态；`BLOCKED`/终态作业不会被领取。
 
 ### 3. Barrier
 
