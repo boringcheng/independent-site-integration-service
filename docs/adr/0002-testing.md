@@ -20,7 +20,8 @@
 3. CI 使用 GitHub Actions 的 `mysql:8.4` service container；
 4. 需要数据库的测试标记 `@pytest.mark.integration`，
    并发相关测试标记 `@pytest.mark.concurrency`；
-5. 数据库不可用时：本地跳过（并在输出里说明），CI 设置 `REQUIRE_DB=1` 直接失败。
+5. 数据库不可用时：本地跳过（并在输出里说明），CI 设置 `REQUIRE_DB=1` 直接失败；
+6. CI 在空库上执行 Alembic 迁移三连（`upgrade head` → `downgrade -1` → `upgrade head`）并运行 `alembic check`；`pytest` 的 `create_all` 只验证当前模型，不替代迁移验证。
 
 ## 后果
 
