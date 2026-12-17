@@ -64,6 +64,7 @@ chore(ci): 缓存 pip 依赖
 
 - 所有 schema 变更通过 Alembic：`alembic revision --autogenerate -m "..."`；
 - 迁移必须可回滚（`downgrade` 可用）；
+- CI 会在空库上执行 `upgrade head → downgrade -1 → upgrade head → alembic check`，迁移 PR 必须通过；
 - 大表变更在 PR 描述里说明锁影响与上线步骤；
 - 生成列、唯一索引这类"不变量约束"要在 ADR 里解释原因。
 

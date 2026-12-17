@@ -56,5 +56,14 @@ jobs:
       - name: Type check
         run: mypy app
 
+      - name: Verify migrations
+        env:
+          DATABASE_URL: mysql+pymysql://app:app_pass@127.0.0.1:3306/shopify_shopline_test?charset=utf8mb4
+        run: |
+          python -m alembic upgrade head
+          python -m alembic downgrade -1
+          python -m alembic upgrade head
+          python -m alembic check
+
       - name: Test
         run: pytest -q

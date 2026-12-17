@@ -88,6 +88,7 @@ scripts/
 ## 约定
 
 - 数据库变更只走 Alembic，不允许手改表；
+- CI 会在空库上验证迁移三连（`upgrade head → downgrade -1 → upgrade head`）并运行 `alembic check`；
 - 需要真实 MySQL 语义的测试必须打 `integration` 标记；
 - 涉及取舍的改动先写 ADR，再写代码；
 - 提交信息遵循 Conventional Commits。
