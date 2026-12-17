@@ -217,21 +217,15 @@ def claim_chunk(
     """领取一个属于 RUNNING 作业的分片；不 commit。"""
     current = _current_time(now)
     settings = get_settings()
-    job_running = (
-        select(SyncJob.id)
-        .where(
-            SyncJob.id == SyncJobChunk.job_id,
-            SyncJob.status == JobStatus.RUNNING,
-        )
-        .exists()
-    )
+    # 注意：不要把 sync_jobs 的 EXISTS 子查询放进带 FOR UPDATE 的语句。
+    # MySQL 在 EXISTS + 索引范围 + SKIP LOCKED 下会锁住范围，导致并发 Worker 直接拿不到
+    # 下一行（CI 的并发用例曾因此偶发只领到一个分片）；这里先锁分片，再用普通读校验作业状态。
     stmt = (
         select(SyncJobChunk)
         .where(
             SyncJobChunk.status.in_(CLAIMABLE_CHUNK_STATUSES),
             SyncJobChunk.available_at <= current,
             SyncJobChunk.attempts < SyncJobChunk.max_attempts,
-            job_running,
         )
         .order_by(SyncJobChunk.id.asc())
         .limit(1)
@@ -239,6 +233,9 @@ def claim_chunk(
     )
     candidate = session.scalars(stmt).first()
     if candidate is None:
+        return None
+    job_status = session.scalar(select(SyncJob.status).where(SyncJob.id == candidate.job_id))
+    if job_status != JobStatus.RUNNING:
         return None
 
     token = secrets.token_hex(16)

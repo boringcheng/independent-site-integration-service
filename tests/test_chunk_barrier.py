@@ -359,16 +359,31 @@ def test_ac_005_concurrent_chunk_claim(engine: Engine, schema: None) -> None:
     job_id = _create_job(engine, shop_id, total_items=6000, chunk_size=2000)
     t0 = _now() + timedelta(seconds=1)
     barrier = threading.Barrier(2)
+    locked = threading.Event()
+    release = threading.Event()
 
-    def worker(_: int) -> ClaimedChunk | None:
+    def hold_and_claim() -> ClaimedChunk | None:
         with Session(engine) as session:
             barrier.wait(timeout=5)
             claimed = claim_chunk(session, now=t0)
+            locked.set()
+            release.wait(timeout=5)
             session.commit()
             return claimed
 
+    def claim_while_locked() -> ClaimedChunk | None:
+        barrier.wait(timeout=5)
+        assert locked.wait(timeout=5)
+        with Session(engine) as session:
+            claimed = claim_chunk(session, now=t0)
+            session.commit()
+        release.set()
+        return claimed
+
     with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(worker, range(2)))
+        first = pool.submit(hold_and_claim)
+        second = pool.submit(claim_while_locked)
+        results = [first.result(timeout=10), second.result(timeout=10)]
 
     claimed = [item for item in results if item is not None]
     assert len(claimed) == 2
