@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session, aliased
 from app.config import get_settings
 from app.enums import CLAIMABLE_STATUSES, TERMINAL_STATUSES, TaskStatus
 from app.models.task import ShopTaskQueue
+from app.repositories.errors import LeaseLostError
 from app.utils import utcnow
 
 TERMINAL_VALUES = tuple(status.value for status in TERMINAL_STATUSES)
@@ -33,10 +34,6 @@ class ClaimedTask:
     lease_expires_at: datetime
     attempts: int
     max_attempts: int
-
-
-class LeaseLostError(Exception):
-    """执行权已失效：任务不存在、不在 RUNNING，或 token/epoch 不匹配。"""
 
 
 def _current_time(now: datetime | None) -> datetime:

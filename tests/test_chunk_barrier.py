@@ -515,12 +515,8 @@ def test_ac_010_chunk_reap(engine: Engine, schema: None) -> None:
     claimed = _claim_chunk(engine, now=t0)
     assert claimed is not None
 
-    assert (
-        _reap_chunks(engine, now=t0 + timedelta(seconds=settings.lease_seconds + 1)) == 0
-    )
-    reap_now = t0 + timedelta(
-        seconds=settings.lease_seconds + 1 + settings.lease_grace_seconds
-    )
+    assert _reap_chunks(engine, now=t0 + timedelta(seconds=settings.lease_seconds + 1)) == 0
+    reap_now = t0 + timedelta(seconds=settings.lease_seconds + 1 + settings.lease_grace_seconds)
     assert _reap_chunks(engine, now=reap_now) == 1
     chunk = _chunk_row(engine, claimed.id)
     assert chunk.status == ChunkStatus.RETRY_WAIT
