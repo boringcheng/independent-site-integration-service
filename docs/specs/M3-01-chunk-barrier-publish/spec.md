@@ -1,6 +1,6 @@
 # SPEC M3-01：分片执行、Barrier 与一次性发布
 
-- 状态：approved
+- 状态：implemented
 - 里程碑：M3
 - 关联 ADR：[ADR-0004](../../adr/0004-chunk-barrier-publish.md)
 - 关联 Spec：M3-02 Webhook 幂等、M3-03 FastAPI 端点（待设计）
@@ -42,7 +42,7 @@ M2 已经可以让一个店铺任务被安全领取。M3 的第一个切片要�
 | FR-008 | 作业终态时同步更新任务：`SUCCESS` 或 `FAILED`；没有 `queue_id` 的作业不更新任务 |
 | FR-009 | 作业进入 `SUCCESS` 后，`publish_once` 只能成功一次；`FAILED` 作业不可发布 |
 | FR-010 | 迁移增加 `failed_chunks`、`published_at`、分片 `run_epoch` / `max_attempts`、索引与 CHECK |
-| FR-011 | 所有分片写入都带 `lease_token` + `run_epoch`；不匹配抛 `LeaseLostError` |
+| FR-011 | 分片执行者写入（`renew` / `complete` / `fail`）都带 `lease_token` + `run_epoch`；不匹配抛 `LeaseLostError` |
 | FR-012 | 统一使用 `utcnow()` 或调用方传入的 `now`，不使用数据库当前时间 |
 
 ## 4. 不变量
@@ -95,11 +95,11 @@ M2 已经可以让一个店铺任务被安全领取。M3 的第一个切片要�
 - **作业失败后发布**：`publish_once` 要求 `status = SUCCESS`，失败作业永远拿不到发布权。
 - **任务重复创建作业**：`queue_id` 唯一约束兜底。
 
-## 7. 验收标准（计划）
+## 7. 验收标准
 
-| AC | Given / When / Then | 计划测试 |
+| AC | Given / When / Then | 测试 |
 | --- | --- | --- |
-| AC-001 | Given 已领取任务；When 创建作业；Then 任务 BLOCKED、作业 RUNNING、分片数为 `ceil(total_items / chunk_size)` | `tests/test_chunk_barrier.py::test_ac_001_create_job_for_task` |
+| AC-001 | Given 已领取任务；When 创建作业；Then 任务 BLOCKED、作业 RUNNING、分片数为 `ceil(total_items / chunk_size)`；非法 payload 保持 RUNNING | `tests/test_chunk_barrier.py::test_ac_001_create_job_for_task`、`test_ac_001_invalid_payload_keeps_task_running` |
 | AC-002 | Given 任务已有作业；When 再次创建；Then 唯一约束拒绝，任务状态不变 | `tests/test_chunk_barrier.py::test_ac_002_one_job_per_task` |
 | AC-003 | Given 作业 FAILED/SUCCESS；When 领取分片；Then 返回 None | `tests/test_chunk_barrier.py::test_ac_003_chunk_claim_requires_running_job` |
 | AC-004 | Given PENDING 分片；When 领取；Then RUNNING、租约、`run_epoch=1`、`attempts=1` | `tests/test_chunk_barrier.py::test_ac_004_chunk_claim_fields` |
@@ -114,7 +114,7 @@ M2 已经可以让一个店铺任务被安全领取。M3 的第一个切片要�
 | AC-013 | Given 作业 RUNNING、任务 BLOCKED；When 同店新任务尝试领取；Then 被阻塞；作业终态后可领取 | `tests/test_chunk_barrier.py::test_ac_013_task_blocked_until_job_done` |
 | AC-014 | Given 作业 FAILED/未完成；When `publish_once`；Then 返回 False | `tests/test_chunk_barrier.py::test_ac_014_publish_requires_success` |
 
-## 8. 实现约束（计划）
+## 8. 实现约束
 
 - `app/models/job.py`：新增列、CHECK、索引、唯一约束；
 - `app/repositories/jobs.py`：领取/续租/完成/失败/回收、Barrier、`publish_once`；
@@ -123,7 +123,7 @@ M2 已经可以让一个店铺任务被安全领取。M3 的第一个切片要�
 - 新测试文件：`tests/test_chunk_barrier.py`，并发用例标 `concurrency`；
 - 不修改 M2 的 `claim_one` 语义；`BLOCKED` 已经是阻塞态。
 
-## 9. 验证命令（实现后）
+## 9. 验证命令
 
 ```powershell
 python scripts/dev.py check
@@ -133,11 +133,11 @@ alembic downgrade -1
 alembic upgrade head
 ```
 
-## 10. 待拍板
+## 10. 已确认决策
 
-1. D1：wait-all + `failed_chunks`（推荐）还是 fail-fast + 取消其余分片？
-2. D2：作业失败后任务直接 `FAILED`（推荐），还是 `RETRY_WAIT`？
-3. D3：M3 发布只做数据库门闩（推荐），还是现在引入 outbox？
-4. D4：`job_type = task.task_type` + payload 传 `total_items`/`chunk_size`，是否接受？
+1. D1：wait-all + `failed_chunks`；
+2. D2：作业失败后任务直接 `FAILED`；
+3. D3：M3 发布只做数据库门闩；
+4. D4：`job_type = task.task_type` + payload 传 `total_items`/`chunk_size`。
 
-> M3-02 Webhook 幂等与 M3-03 FastAPI 端点尚未展开设计；等 M3-01 决策确认后再写各自的 ADR/Spec。
+> M3-02 Webhook 幂等与 M3-03 FastAPI 端点尚未展开设计；M3-01 完成后单独设计。
