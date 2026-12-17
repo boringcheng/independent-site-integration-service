@@ -1,10 +1,11 @@
 # SPEC M3-01：分片执行、Barrier 与一次性发布
 
-- 状态：draft（待拍板）
+- 状态：approved
 - 里程碑：M3
 - 关联 ADR：[ADR-0004](../../adr/0004-chunk-barrier-publish.md)
 - 关联 Spec：M3-02 Webhook 幂等、M3-03 FastAPI 端点（待设计）
-- 最后更新：2026-12-16
+- 已确认：D1–D4（2026-12-17）
+- 最后更新：2026-12-17
 
 ## 1. 背景与目标
 

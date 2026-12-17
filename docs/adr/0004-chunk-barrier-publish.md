@@ -1,8 +1,9 @@
 # ADR-0004：分片执行、Barrier 与一次性发布
 
-- 状态：Proposed（待拍板）
-- 日期：2026-12-16
+- 状态：Accepted
+- 日期：2026-12-16（2026-12-17 拍板）
 - 相关里程碑：M3
+- 已确认：D1 wait-all + `failed_chunks`；D2 任务直接 `FAILED`；D3 数据库层发布门闩；D4 `job_type = task.task_type`
 - 关联 Spec：[M3-01 分片、Barrier 与发布](../specs/M3-01-chunk-barrier-publish/spec.md)
 - 前置决策：[ADR-0001](0001-architecture.md)、[ADR-0003](0003-lease-fencing.md)
 
