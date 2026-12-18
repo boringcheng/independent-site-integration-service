@@ -1,8 +1,9 @@
 # ADR-0005：Webhook 幂等与事件入队
 
-- 状态：Proposed（待拍板）
-- 日期：2026-12-17
+- 状态：Accepted
+- 日期：2026-12-17（2026-12-18 拍板）
 - 相关里程碑：M3
+- 已确认：D1 最小收据表；D2 平台 ID 优先 + 正文哈希回退；D3 `task_type='webhook'` + `event_id` 引用；D4 幂等友好 HTTP 语义
 - 关联 Spec：[M3-02 Webhook 幂等](../specs/M3-02-webhook-idempotency/spec.md)
 - 前置决策：[ADR-0001](0001-architecture.md)、[ADR-0003](0003-lease-fencing.md)
 

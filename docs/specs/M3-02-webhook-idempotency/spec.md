@@ -1,10 +1,11 @@
 # SPEC M3-02：Webhook 幂等与事件入队
 
-- 状态：draft（待拍板）
+- 状态：approved
 - 里程碑：M3
 - 关联 ADR：[ADR-0005](../../adr/0005-webhook-idempotency.md)
 - 关联 Spec：M3-03 FastAPI 端点（待设计）
-- 最后更新：2026-12-17
+- 已确认：D1 最小收据表；D2 平台 ID 优先 + 正文哈希回退；D3 `task_type='webhook'` + `event_id` 引用；D4 幂等友好 HTTP 语义
+- 最后更新：2026-12-18
 
 ## 1. 背景与目标
 
