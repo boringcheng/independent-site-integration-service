@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     retry_max_seconds: int = 600
 
     webhook_secret: str = "dev_secret"
+    api_key: str = "dev_api_key"
     max_attempts: int = 3
 
 
