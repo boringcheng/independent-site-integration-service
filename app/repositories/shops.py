@@ -11,6 +11,11 @@ class ShopAlreadyExists(Exception):
     """domain 已存在。"""
 
 
+def get_shop(session: Session, shop_id: int) -> Shop | None:
+    """按主键查询店铺。"""
+    return session.get(Shop, shop_id)
+
+
 def get_by_domain(session: Session, domain: str) -> Shop | None:
     stmt = select(Shop).where(Shop.domain == domain)
     return session.execute(stmt).scalar_one_or_none()

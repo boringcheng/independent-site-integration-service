@@ -33,6 +33,11 @@ class WebhookIngestResult:
     duplicate: bool
 
 
+def get_event(session: Session, event_id: int) -> WebhookEvent | None:
+    """按主键查询事件收据。"""
+    return session.get(WebhookEvent, event_id)
+
+
 def build_event_key(
     platform_event_id: str | None,
     raw_body: bytes,

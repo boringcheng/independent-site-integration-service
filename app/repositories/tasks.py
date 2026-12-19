@@ -73,6 +73,11 @@ def enqueue(
     return task
 
 
+def get_task(session: Session, task_id: int) -> ShopTaskQueue | None:
+    """按主键查询任务。"""
+    return session.get(ShopTaskQueue, task_id)
+
+
 def list_pending(session: Session, shop_id: int) -> list[ShopTaskQueue]:
     """按 id 升序返回该店铺可执行（PENDING / RETRY_WAIT）的任务。
 
