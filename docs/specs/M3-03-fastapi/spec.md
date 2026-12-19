@@ -1,9 +1,10 @@
 # SPEC M3-03：FastAPI 端点与 Webhook 验签
 
-- 状态：draft（待拍板）
+- 状态：approved
 - 里程碑：M3
 - 关联 ADR：[ADR-0006](../../adr/0006-fastapi-webhook-endpoints.md)
 - 前置 Spec：[M3-02 Webhook 幂等与事件入队](../M3-02-webhook-idempotency/spec.md)
+- 已确认：D1 `X-API-Key`；D2 Shopify 适配器 + 适配器接口；D3 shop domain header 解析；D4 完整管理 API
 - 最后更新：2026-12-19
 
 ## 1. 背景与目标
@@ -138,11 +139,11 @@ python -m pytest tests/test_api.py -q
 uvicorn app.api.main:app --reload
 ```
 
-## 10. 待拍板
+## 10. 已确认决策
 
-1. D1：管理端点使用 `X-API-Key`（推荐），还是暂不鉴权？
-2. D2：先实现 Shopify 适配器 + 接口（推荐），还是通用 HMAC 适配器，或两个官方适配器一起做？
-3. D3：按 shop domain header 解析（推荐），还是路径带 `shop_id`？
-4. D4：完整管理 API（推荐：healthz + webhook + task 创建/查询 + job/event 查询），还是只做 webhook + healthz？
+1. D1：管理端点使用 `X-API-Key`；
+2. D2：先实现 Shopify 适配器 + 适配器接口；
+3. D3：按 shop domain header 解析；
+4. D4：完整管理 API（healthz + webhook + task 创建/查询 + job/event 查询）。
 
 > Webhook 真实平台凭证、签名重放、JWT/OAuth 不在本切片；M3-03 只验证 HTTP 契约和 M3-02 幂等逻辑。

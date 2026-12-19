@@ -1,8 +1,9 @@
 # ADR-0006：FastAPI 端点、Webhook 验签与鉴权
 
-- 状态：Proposed（待拍板）
-- 日期：2026-12-19
+- 状态：Accepted
+- 日期：2026-12-19（2026-12-19 拍板）
 - 相关里程碑：M3
+- 已确认：D1 `X-API-Key`；D2 Shopify 适配器 + 适配器接口；D3 shop domain header 解析；D4 完整管理 API
 - 关联 Spec：[M3-03 FastAPI 端点与 Webhook 验签](../specs/M3-03-fastapi/spec.md)
 - 前置决策：[ADR-0001](0001-architecture.md)、[ADR-0002](0002-testing.md)、[ADR-0005](0005-webhook-idempotency.md)
 
