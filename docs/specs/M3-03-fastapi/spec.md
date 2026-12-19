@@ -1,6 +1,6 @@
 # SPEC M3-03：FastAPI 端点与 Webhook 验签
 
-- 状态：approved
+- 状态：implemented
 - 里程碑：M3
 - 关联 ADR：[ADR-0006](../../adr/0006-fastapi-webhook-endpoints.md)
 - 前置 Spec：[M3-02 Webhook 幂等与事件入队](../M3-02-webhook-idempotency/spec.md)
@@ -95,9 +95,9 @@ GET /webhook-events/{id}   -> 事件收据/关联任务
 - **API Key 缺失/错误**：401；不会因为错误而泄露真值；
 - **数据库不可用**：healthz 返回 503，请求失败时不假装成功。
 
-## 7. 验收标准（计划）
+## 7. 验收标准
 
-| AC | Given / When / Then | 计划测试 |
+| AC | Given / When / Then | 测试 |
 | --- | --- | --- |
 | AC-001 | Given 数据库可用；When GET `/healthz`；Then 200 + status ok | `tests/test_api.py::test_ac_001_healthz` |
 | AC-002 | Given Shopify 店铺与正确签名；When POST webhook；Then 200、`duplicate=false`、事件/任务各一条 | `tests/test_api.py::test_ac_002_webhook_new_event` |
@@ -111,21 +111,22 @@ GET /webhook-events/{id}   -> 事件收据/关联任务
 | AC-010 | Given 已创建的 job 与 event；When GET 查询；Then 返回 200 与当前进度/关联 | `tests/test_api.py::test_ac_010_get_job_and_event` |
 | AC-011 | Given 不存在的 task/job/event；When GET；Then 404 | `tests/test_api.py::test_ac_011_management_not_found` |
 | AC-012 | Given 重复 webhook 响应；When 读取响应体；Then 不包含 secret/API key/lease token | `tests/test_api.py::test_ac_012_response_redaction` |
+| AC-013 | Given 未实现的平台；When POST webhook；Then 400，不落库 | `tests/test_api.py::test_ac_013_unsupported_platform` |
 
-## 8. 实现约束（计划）
+## 8. 实现约束
 
 - `app/api/main.py`：`create_app(engine=None)`、模块级 `app`；
 - `app/api/deps.py`：engine/session、API Key 校验；
 - `app/api/schemas.py`：请求/响应模型；
 - `app/api/webhook_security.py`：平台适配器接口 + 验签；
-- 路由可按 `health` / `webhooks` / `management` 拆分；
+- `app/api/routes.py`：健康检查 / Webhook / 管理路由；
 - `app/config.py`：新增 `api_key`；
 - `app/repositories/tasks.py`：新增 `get_task`；
 - `app/repositories/webhooks.py`：新增 `get_event`；
 - 不修改 M3-02 的幂等语义；
 - 不使用新的第三方依赖（FastAPI/httpx 已在依赖中）。
 
-## 9. 验证命令（实现后）
+## 9. 验证命令
 
 ```powershell
 python scripts/dev.py check
