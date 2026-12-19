@@ -4,7 +4,7 @@
 而是把多店铺同步做成一个**有顺序、有租约、能恢复、能扩展**的后端任务系统。
 
 > 状态：**M3 进行中**。M2 调度核心已完成；M3-01 分片、Barrier 与一次性发布已实现，
-> Webhook 幂等与 FastAPI 端点待设计（见 [Roadmap](#roadmap)）。
+> M3-02 Webhook 幂等与事件入队已实现；M3-03 FastAPI 端点待设计（见 [Roadmap](#roadmap)）。
 
 ## 技术栈
 
@@ -68,7 +68,7 @@ scripts/
 | M0 | 工程基线：git / 规范 / lint / 类型 / 测试 / CI / ADR | ✅ 已完成 |
 | M1 | 领域模型 + Alembic 迁移 + 仓储层单测（shops / task_queue / jobs+chunks） | ✅ 已完成 |
 | M2 | 店铺级队列、租约、Fencing、状态机（并发测试） | ✅ 已完成 |
-| M3 | 分片作业（Barrier/Publish）、Webhook 幂等、FastAPI 端点 | 🚧 M3-01 已完成 |
+| M3 | 分片作业（Barrier/Publish）、Webhook 幂等、FastAPI 端点 | 🚧 M3-01/M3-02 已完成 |
 | M4 | Worker 运行时、可观测性、demo 与 chaos 演示 | ⏳ |
 | M5 | 文档定稿、面试问答材料 | ⏳ |
 
@@ -79,8 +79,10 @@ scripts/
 - [ADR-0002 测试策略](docs/adr/0002-testing.md)
 - [ADR-0003 领取、租约与 Fencing](docs/adr/0003-lease-fencing.md)
 - [ADR-0004 分片、Barrier 与一次性发布](docs/adr/0004-chunk-barrier-publish.md)
+- [ADR-0005 Webhook 幂等与事件入队](docs/adr/0005-webhook-idempotency.md)
 - [M2-01 Spec 领取、租约与 Fencing](docs/specs/M2-01-claim-lease/spec.md)
 - [M3-01 Spec 分片、Barrier 与发布](docs/specs/M3-01-chunk-barrier-publish/spec.md)
+- [M3-02 Spec Webhook 幂等与事件入队](docs/specs/M3-02-webhook-idempotency/spec.md)
 - [依赖库详解](docs/learning/libraries.md)
 - [贡献指南](CONTRIBUTING.md)
 - [本地环境](docs/local-env.md)

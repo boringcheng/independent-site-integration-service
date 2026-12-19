@@ -1,6 +1,6 @@
 # SPEC M3-02：Webhook 幂等与事件入队
 
-- 状态：approved
+- 状态：implemented
 - 里程碑：M3
 - 关联 ADR：[ADR-0005](../../adr/0005-webhook-idempotency.md)
 - 关联 Spec：M3-03 FastAPI 端点（待设计）
@@ -77,9 +77,9 @@
 - **平台事件 ID 过长**：转成正文/ID 的哈希，避免超过 `VARCHAR(128)`。
 - **缺少事件 ID**：正文哈希回退；如果正文完全相同，存在误判为重复的风险，已在 ADR-0005 记录。
 
-## 7. 验收标准（计划）
+## 7. 验收标准
 
-| AC | Given / When / Then | 计划测试 |
+| AC | Given / When / Then | 测试 |
 | --- | --- | --- |
 | AC-001 | Given 新事件；When ingest；Then 事件落库、任务创建、`duplicate=False`，任务 payload 只含引用 | `tests/test_webhook_events.py::test_ac_001_ingest_new_event` |
 | AC-002 | Given 已存在事件；When 再次 ingest；Then 返回同一事件/任务，`duplicate=True`，任务数不变 | `tests/test_webhook_events.py::test_ac_002_duplicate_returns_existing` |
@@ -93,7 +93,7 @@
 | AC-010 | Given 新事件；When 创建任务；Then `task_type='webhook'`，payload 包含 `event_id`/`topic`/`platform` | `tests/test_webhook_events.py::test_ac_010_task_contract` |
 | AC-011 | Given 任务创建失败；When ingest；Then 事件回滚，不留下收据 | `tests/test_webhook_events.py::test_ac_011_task_failure_rolls_back_event` |
 
-## 8. 实现约束（计划）
+## 8. 实现约束
 
 - `app/models/webhook.py`：`WebhookEvent`；
 - `app/models/__init__.py`：导出 `WebhookEvent`；
@@ -104,7 +104,7 @@
 - 服务函数不 commit，事件与任务由调用方同一事务提交；
 - 不在仓储中调用 HTTP / 签名校验。
 
-## 9. 验证命令（实现后）
+## 9. 验证命令
 
 ```powershell
 python scripts/dev.py check
@@ -114,11 +114,11 @@ alembic downgrade -1
 alembic upgrade head
 ```
 
-## 10. 待拍板
+## 10. 已确认决策
 
-1. D1：最小事件收据表（推荐），还是加 `status` / `processed_at` 的 inbox 状态机？
-2. D2：事件键“平台 ID 优先 + 正文哈希回退”（推荐），还是只用正文哈希？
-3. D3：`task_type='webhook'` + `event_id` 引用（推荐），还是 `task_type=topic` + 完整 payload？
-4. D4：重复事件返回 `200 + duplicate`；未知店铺 `404`；平台不匹配 `400`；签名失败 `401`，是否接受？
+1. D1：最小事件收据表；
+2. D2：事件键“平台 ID 优先 + 正文哈希回退”；
+3. D3：`task_type='webhook'` + `event_id` 引用；
+4. D4：重复事件返回 `200 + duplicate`；未知店铺 `404`；平台不匹配 `400`；签名失败 `401`。
 
 > HTTP、签名校验、平台 header 适配在 M3-03 实现；M3-02 只做事件收据、去重与入队。
