@@ -1,167 +1,160 @@
-# ADR-0007：Worker 运行时、续租与处理循环
+# ADR-0007：Celery Worker 运行时与 MySQL 调度权威
 
-- 状态：Proposed（待拍板）
-- 日期：2026-12-19
+- 状态：Proposed（待 review）
+- 日期：2026-12-19（2026-12-20 按 Celery 执行层修正）
 - 相关里程碑：M4
-- 关联 Spec：[M4-01 Worker 运行时](../specs/M4-01-worker-runtime/spec.md)
-- 前置决策：[ADR-0001](0001-architecture.md)、[ADR-0003](0003-lease-fencing.md)、[ADR-0004](0004-chunk-barrier-publish.md)、[ADR-0006](0006-fastapi-webhook-endpoints.md)
+- 关联 Spec：[M4-01 Celery Worker 运行时](../specs/M4-01-worker-runtime/spec.md)
+- 前置决策：[ADR-0001](0001-architecture.md)、[ADR-0003](0003-lease-fencing.md)、[ADR-0004](0004-chunk-barrier-publish.md)、[ADR-0005](0005-webhook-idempotency.md)、[ADR-0006](0006-fastapi-webhook-endpoints.md)
+- 已确认：Celery 是 Worker 执行框架；MySQL 继续是唯一事实源、顺序、租约和 Fencing 的权威源
 
 ## 背景
 
-M2 已经实现任务领取/租约/回收，M3-01 实现作业/分片/Barrier/发布，M3-02 实现 Webhook 事件收据与入队，M3-03 实现 FastAPI 触点。
+M1–M3 已经建立了：
 
-但目前还没有一个**真正执行任务和分片的进程**：
+- 店铺级任务队列 `shop_task_queue`；
+- 任务领取、租约、续租、Fencing 与回收；
+- 作业 `sync_jobs`、分片 `sync_job_chunks`、Barrier 与一次性发布；
+- Webhook 事件收据与幂等入队；
+- FastAPI 接入层。
 
-- `claim_one` 领取任务后，没人调用 handler；
-- 任务创建作业后进入 `BLOCKED`，没人执行分片；
-- 分片完成后没人推进 Barrier；
-- 租约过期后需要有人调用回收；
-- 没有一个可重复的“运行 → 失败 → 恢复”的演示入口。
+这些数据结构的核心目的不是“自己实现一个队列”，而是为异步执行提供：
 
-M4-01 要补的是 **Worker 运行时**，不是新的业务规则。它应复用已有仓储函数，并通过数据库领取/租约保证多个 Worker 并行安全。
+- 同店严格顺序；
+- 唯一执行权；
+- 崩溃恢复；
+- 可审计状态；
+- 平台幂等。
 
-## 待拍板决策
+Celery 是项目既定的 Worker 执行框架。**Celery 负责执行与投递，MySQL 负责业务状态与调度权威。** 之前的 M4-01 草案建议用自研 DB 轮询 Worker，这不符合 Celery 执行层的既定方向；本 ADR 将其纠正。
 
-### D1 Worker 的传输层
+关键认知：
 
-**推荐：DB 轮询，不引入 Celery / Redis 作为执行层。**
+> Celery 不知道某个任务是否符合业务条件；它只负责把任务函数交给 Worker 执行。Worker 必须在执行前向 MySQL 申请执行权。
 
-- Worker 循环直接调用 `claim_one` / `claim_chunk`；
-- 没有任务时等待一个 poll interval（在事务外 sleep）；
-- 多个 Worker 进程靠 MySQL 行锁 + `SKIP LOCKED` 竞争；
-- Redis / Celery 以后可作为“加速触发”，但不承担顺序与状态。
+## 决策
 
-备选：Worker 消费 Celery 队列。问题是任务状态仍在 MySQL，队列和状态可能不一致；对当前单机 demo 也增加部署复杂度。
+### D1 执行层：Celery + Redis broker
 
-### D2 Worker 的进程/循环模型
+- Celery 作为 Worker 执行框架；
+- Redis 作为 broker；
+- 不把 Celery Result Backend 作为业务状态源；
+- MySQL 保持唯一事实源；
+- Worker 不在空闲时持续轮询数据库，而是由 Celery 消息触发。
 
-**推荐：单循环，先尝试领取一个 task，再尝试领取一个 chunk；可启动多个相同进程。**
+### D2 Worker 入口：通用唤醒 + DB claim
+
+推荐使用 **通用唤醒任务**：
 
 ```text
-loop:
-  claim task -> 有就处理 task
-  else claim chunk -> 有就处理 chunk
-  else sleep(poll_interval)
+worker_run_once()
+  -> run_once(engine)
+  -> claim_one() 或 claim_chunk()
+  -> 领取成功才执行 handler
 ```
 
-理由：
+- Celery 消息是“唤醒”，不是业务任务的完整载体；
+- 生产者提交数据库事务后发布唤醒；
+- 即使唤醒丢失，Celery Beat 的 `dispatch_pending` 也能扫描数据库补偿；
+- 即使唤醒重复，MySQL claim/lease 也只会让一个 Worker 拿到执行权；
+- 任务/分片 ID、租约、状态、重试次数始终以 MySQL 为准。
 
-- task 和 chunk 使用同一套 DB 领取/租约机制；
-- 一个进程即可跑通 demo；
-- 多个进程并行时，数据库自动分配；
-- 不把“task worker / chunk worker”拆成两种部署单元，减少演示复杂度。
+推荐 `worker_run_once` 每次只处理一个 task 或一个 chunk。Celery 的多个 Worker/并发槽位负责并行；待处理工作的补齐由后续唤醒、Beat dispatcher 和数据库状态完成。
 
-备选：独立的 task worker 和 chunk worker。适合以后按负载拆分角色，但当前不是必需。
+备选：每个业务任务对应一条 Celery 消息，消息携带 DB `task_id`。这会引入“消息顺序、重复投递、任务尚未就绪、同店阻塞”等复杂情况，而且 DB 仍然要做执行权判断；当前不采用。
 
-### D3 Handler 的实现方式
+### D3 Handler：M4-01 使用模拟实现
 
-**推荐：M4-01 先使用确定性的模拟 handler，不接真实平台 API。**
-
-- `webhook` 任务：读取事件收据，模拟处理；默认成功；
-- 其他任务：视为 job producer，调用 `create_job_for_task`，把任务置为 `BLOCKED`；
-- chunk：模拟处理分片，默认成功；
-- 通过 monkeypatch / 注入 handler 覆盖失败、重试、UNCERTAIN 场景。
-
-理由：
-
-- 真实 Shopify / SHOPLINE 需要凭证、网络、限流，M4 不解决；
-- M4 的重点是调度、租约、恢复、演示；
-- 模拟 handler 可重复、无外网，适合 CI 和 chaos 演示。
-
-备选：直接接真实 API。需要凭证与平台适配，超出当前里程碑。
+- `webhook` 任务：读取事件收据，模拟处理并完成；
+- 其他 task_type：视为 job producer，调用 `create_job_for_task`，任务进入 `BLOCKED`；
+- chunk：模拟执行并调用 `complete_chunk` / `fail_chunk`；
+- 通过注入/替换 handler 测试重试、永久失败、UNCERTAIN；
+- 不接入真实 Shopify / SHOPLINE API，不访问外网。
 
 ### D4 续租与回收
 
-**推荐：后台心跳续租 + 独立 reaper 循环。**
-
-- 领取成功后启动心跳线程，每 `lease_seconds / 3` 调一次 `renew`；
-- 心跳使用独立 Session，不在主事务中；
-- handler 结束后停止心跳，再做 `complete` / `fail` / `mark_uncertain`；
-- 回收由独立 reaper 循环调用 `reap_expired` 与 `reap_expired_chunks`；
-- worker 崩溃不会带走 reaper，任务会被接管。
-
-备选：不续租，靠长 TTL。实现简单，但长任务会被误判过期；无法展示续租语义。
+- 领取成功后，Worker 启动后台心跳线程；
+- 心跳使用独立 Session，每 `lease_seconds / 3` 续租；
+- 心跳不属于 Celery 的 `task_acks_late` 机制，它只是保持 MySQL 执行权；
+- 回收由 Celery Beat 定时调度的 `reap_once` 任务执行，调用既有 `reap_expired` 和 `reap_expired_chunks`；
+- 不另起独立 reaper 进程（M4-01 先由 Celery Beat 管理；后续可按规模拆分）。
 
 ### D5 任务类型派发契约
 
-**推荐：**
-
 | task_type | 处理方式 |
 | --- | --- |
-| `webhook` | 读取事件收据，模拟处理，完成后 `complete` |
-| 其他 | 视为 job producer：payload 必须有 `total_items` / `chunk_size`，调用 `create_job_for_task`，任务进入 `BLOCKED` |
-| 无法识别的 task_type / 非法 payload | 转 `FAILED`，写入明确 `last_error` |
+| `webhook` | 读取 `webhook_events` 事件收据，模拟处理，成功后完成 |
+| 其他 | job producer：payload 必须有 `total_items` / `chunk_size`，调用 `create_job_for_task`，任务进入 `BLOCKED` |
+| 无法识别 / 非法 payload | 任务 `FAILED`，写入明确 `last_error` |
 
-chunk 的处理由 `claim_chunk` 返回的 `job_id` / `idx` / `payload` 驱动，默认模拟成功。
+chunk 由 `claim_chunk` 返回的 `job_id` / `idx` / `payload` 驱动，不依赖 task_type。
 
-## 详细机制（推荐方案）
+### D6 可靠性语义
 
-### 1. 一次运行
+- Celery 消息是 at-least-once：可能重复，也可能在故障时丢失；
+- MySQL 的 claim + lease + epoch 是执行权权威；
+- Celery 的 `acks_late`、visibility timeout、重投只影响消息层，不替代 MySQL lease；
+- 业务重试由 MySQL `attempts` / `available_at` / reaper 决定，不启用 Celery 的业务自动重试；
+- 外部副作用仍需要业务幂等；Celery 不提供 exactly-once；
+- Celery 结果后台不保存业务状态，`task_ignore_result=True`；
+- 生产者发送唤醒失败不影响数据库任务存在，由 Beat 补偿。
+
+### D7 事务与触发时机
+
+- 数据库事务提交后才发送唤醒；
+- 发送唤醒失败只记录日志，不回滚已提交的任务；
+- 发送过早、发送重复、发送丢失，都不能改变 DB 的权威状态；
+- 本阶段不引入 Outbox 表；Beat 的定期补偿足以覆盖丢失的唤醒。后续如果要更严格的事务性调度，再增加 Outbox。
+
+## 处理流程
 
 ```text
-run_once(engine):
-  claim task -> commit
-    有: 启动心跳 -> 执行 handler -> 停止心跳 -> 应用结果
-  else claim chunk -> commit
-    有: 启动心跳 -> 执行 chunk handler -> 停止心跳 -> complete/fail
-  else: 无工作
+API / Webhook / CLI
+  -> 写 MySQL（任务/事件/作业状态）
+  -> commit
+  -> 发布 Celery 唤醒（尽力而为）
+  -> 返回
+
+Celery Worker
+  -> 收到唤醒
+  -> worker_run_once()
+  -> claim_one / claim_chunk（MySQL）
+  -> 启动心跳
+  -> handler
+  -> 停止心跳
+  -> complete / fail / mark_uncertain / complete_chunk / fail_chunk
+
+Celery Beat
+  -> dispatch_pending：扫描 MySQL，为待处理工作补发唤醒
+  -> reap_once：调用既有过期租约回收
 ```
 
-### 2. 事务边界
-
-- 领取函数：短事务，commit 后才执行 handler；
-- handler：不持有数据库行锁，不开启长事务；
-- 结果提交：新的短事务，`complete` / `fail` / `mark_uncertain` 仍然带 lease + epoch；
-- 心跳：独立 Session 每次续租后 commit；
-- 所有写操作仍受 Fencing 保护，不因为“Worker 是本地实现”而绕开。
-
-### 3. 失败与重试
-
-- handler 返回可重试失败：`fail(retryable=True)`；
-- 永久失败 / 非法任务：`fail(retryable=False)`；
-- 结果未知：`mark_uncertain`；
-- chunk 可重试失败：`fail_chunk(retryable=True)`；
-- 租约丢失：`LeaseLostError` 说明旧执行者已失去权利，Worker 不重试旧令牌。
-
-### 4. 回收与进程退出
-
-- `reap_once(engine)`：调用 `reap_expired` + `reap_expired_chunks`，各自短事务；
-- reaper 循环与 worker 循环独立；
-- Worker 捕获 `KeyboardInterrupt`，停止领取但让当前短事务完成；
-- 不提供自动重启/进程管理（M4-03 用脚本演示）。
-
-### 5. CLI（计划）
-
-```powershell
-python scripts/worker.py --once          # 处理一个 task 或 chunk
-python scripts/worker.py --loop          # 常驻轮询
-python scripts/worker.py --reap-once     # 回收一次
-python scripts/worker.py --reap-loop     # 回收循环
-```
-
-可选参数：`--poll-interval`、`--worker-id`。
+Celery Beat 的 `dispatch_pending` 是**补偿性扫描**，不是 Worker 的空闲轮询。即使 Redis 丢消息，数据库中的任务还在，下一轮扫描会重新唤醒 Worker。
 
 ## 反例
 
-- **两个 Worker 同时领取**：由 M2/M3-01 的行锁和唯一约束保证，Worker 层不额外做应用锁；
-- **Worker 在 handler 中崩溃**：进程退出，心跳停止；租约到期，reaper 回收；下一个 Worker 接管；
-- **Worker 领取后处理很久**：心跳续租，避免被误回收；
-- **崩溃发生在 handler 外部调用之后、结果提交之前**：外部副作用可能重复；M4 只演示调度恢复，真实副作用幂等留到接入平台时处理；
-- **任务创建作业后任务进入 BLOCKED**：Worker 不再对它调用 complete，避免与 lease 约束冲突；
-- **旧 Worker 在租约被接管后醒来**：complete/fail 都带 lease_token + run_epoch，旧令牌会失败。
+- **两个 Worker 收到同一唤醒**：MySQL 领取函数只让一个获得执行权；
+- **唤醒丢失**：数据库任务仍在；Beat `dispatch_pending` 补偿；
+- **Worker 崩溃**：消息可能重投；MySQL 租约到期后由 reaper 回收，其他 Worker 接管；
+- **Worker 在外部 API 调用后、结果提交前崩溃**：外部副作用可能重复；需要业务幂等/对账，M4-01 不解决真实 API；
+- **Celery 重投与 MySQL 重试同时发生**：MySQL attempts/lease 是唯一业务重试依据；重复唤醒只是额外 claim 尝试；
+- **Beat 未运行**：任务不会因消息丢失而被补偿；数据库状态仍正确，但需要运维保证 Beat 可用；
+- **Redis 不可用**：数据库任务仍会保留；唤醒发送失败；Redis 恢复后 Beat 或生产者会继续触发；
+- **任务创建 job 后进入 BLOCKED**：Worker 不调用 `complete`，由 chunk 执行与 Barrier 推进；
+- **提交前发唤醒**：消息可能到达但 DB 任务尚不可见；Worker claim 返回空是安全行为。
 
 ## 后果
 
-- M4-01 后可以用多个进程演示“领取 → 执行 → 失败/回滚 → 接管”；
-- 没有 Celery/Redis 执行层，部署简单，但需要自己实现轮询、重试、进程管理；
-- Handler 是模拟的，不代表真实平台 API 联调；
-- 心跳线程增加连接与并发复杂度，需要测试；
-- 可观测性和 chaos 脚本分别留给 M4-02/M4-03。
+- M4-01 之后，Celery 真正承担 Worker 执行、投递、Beat 定时和后续监控生态；
+- MySQL 继续负责顺序、租约、Fencing、幂等和审计；
+- 需要 Redis 作为 broker，CI 和本地环境都要可用；
+- 增加 Redis/Celery 基础设施、Beat 运维和分布式排障复杂度；
+- Celery 与 MySQL 之间的边界必须持续保持：**Celery 不决定业务状态，MySQL 不替代消息投递**；
+- M4-02 可以接入 Celery/Flower 监控与结构化日志；
+- M4-03 用杀掉 Worker、等待租约过期、重新接管演示恢复。
 
-## 仍需拍板
+## 仍需 review
 
-1. D1：DB 轮询（推荐）还是 Celery/Redis？
-2. D2：单循环 + 多进程（推荐）还是拆 task/chunk 两种 Worker？
-3. D3：先做模拟 handler（推荐）还是接真实平台 API？
-4. D4：后台心跳续租 + 独立 reaper（推荐）还是长 TTL、不做心跳？
-5. D5：`webhook` 与其他任务类型的派发契约，是否接受？
+1. D2：通用唤醒 + DB claim（推荐），还是每个业务任务独立 Celery 消息？
+2. D3：M4-01 使用模拟 handler（推荐），还是直接接真实平台 API？
+3. D4：Celery Beat 调度回收（推荐），还是独立 reaper 进程？
+4. D5：`webhook` / job producer 的派发契约是否接受？
