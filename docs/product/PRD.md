@@ -98,7 +98,7 @@ MVP 明确不做：
 - 不做多租户 SaaS、组织/权限体系；
 - 不做多区域部署、分库分表；
 - 不承诺外部 API 的 exactly-once；用幂等键 + 对账兜底；
-- 不用 Celery / Redis 锁承担顺序保证，它们最多是触发层。
+- Celery / Redis 作为执行与投递层，不承担任务顺序保证；顺序与状态仍以 MySQL 为权威源。
 
 ## 4. 范围与里程碑
 
@@ -174,7 +174,7 @@ MVP 明确不做：
 
 ## 8. 约束与假设
 
-- **权威源**：MySQL 任务表是顺序与状态的唯一权威源；Redis/Celery 只做触发。
+- **权威源**：MySQL 任务表是顺序与状态的唯一权威源；Celery 负责 Worker 执行，Redis 作为 broker，二者不承担顺序与状态权威。
 - **隔离级别**：连接固定 `READ COMMITTED`，理由见 ADR-0001。
 - **时间**：全项目 naive UTC，统一 `app.utils.utcnow`。
 - **部署**：单库、单区域；本地 Docker MySQL + CI service container。
