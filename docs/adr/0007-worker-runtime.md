@@ -1,11 +1,12 @@
 # ADR-0007：Celery Worker 运行时与 MySQL 调度权威
 
-- 状态：Proposed（待 review）
-- 日期：2026-12-19（2026-12-20 按 Celery 执行层修正）
+- 状态：Accepted
+- 日期：2026-12-19（2026-12-20 按 Celery 执行层修正，2026-12-29 拍板）
 - 相关里程碑：M4
 - 关联 Spec：[M4-01 Celery Worker 运行时](../specs/M4-01-worker-runtime/spec.md)
 - 前置决策：[ADR-0001](0001-architecture.md)、[ADR-0003](0003-lease-fencing.md)、[ADR-0004](0004-chunk-barrier-publish.md)、[ADR-0005](0005-webhook-idempotency.md)、[ADR-0006](0006-fastapi-webhook-endpoints.md)
 - 已确认：Celery 是 Worker 执行框架；MySQL 继续是唯一事实源、顺序、租约和 Fencing 的权威源
+- 已确认细节：D2 通用唤醒 + DB claim；D3 模拟 handler；D4 Celery Beat 调度回收；D5 `webhook`/job producer 契约
 
 ## 背景
 
@@ -152,9 +153,9 @@ Celery Beat 的 `dispatch_pending` 是**补偿性扫描**，不是 Worker 的空
 - M4-02 可以接入 Celery/Flower 监控与结构化日志；
 - M4-03 用杀掉 Worker、等待租约过期、重新接管演示恢复。
 
-## 仍需 review
+## 已确认细节
 
-1. D2：通用唤醒 + DB claim（推荐），还是每个业务任务独立 Celery 消息？
-2. D3：M4-01 使用模拟 handler（推荐），还是直接接真实平台 API？
-3. D4：Celery Beat 调度回收（推荐），还是独立 reaper 进程？
-4. D5：`webhook` / job producer 的派发契约是否接受？
+1. D2：通用唤醒 + DB claim；
+2. D3：M4-01 使用模拟 handler；
+3. D4：Celery Beat 调度回收；
+4. D5：`webhook` / job producer 的派发契约。

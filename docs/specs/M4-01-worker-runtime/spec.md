@@ -1,11 +1,12 @@
 # SPEC M4-01：Celery Worker 运行时
 
-- 状态：draft（待 review）
+- 状态：approved
 - 里程碑：M4
 - 关联 ADR：[ADR-0007](../../adr/0007-worker-runtime.md)
 - 前置 Spec：[M2-01](../M2-01-claim-lease/spec.md)、[M3-01](../M3-01-chunk-barrier-publish/spec.md)、[M3-02](../M3-02-webhook-idempotency/spec.md)、[M3-03](../M3-03-fastapi/spec.md)
-- 最后更新：2026-12-20
+- 最后更新：2026-12-29
 - 已确认：Celery 作为 Worker 执行框架；MySQL 作为唯一事实源和调度权威
+- 已确认细节：D2 通用唤醒 + DB claim；D3 模拟 handler；D4 Celery Beat 调度回收；D5 `webhook`/job producer 契约
 
 ## 1. 背景与目标
 
@@ -156,17 +157,12 @@ celery -A app.celery_app worker --loglevel=INFO
 celery -A app.celery_app beat --loglevel=INFO
 ```
 
-## 10. 已确认 / 待确认
+## 10. 已确认决策
 
-已确认：
-
-- D1：Celery + Redis 作为 Worker 执行层；MySQL 是调度权威。
-
-待确认：
-
-1. D2：通用唤醒 + DB claim（推荐），还是每个业务任务独立 Celery 消息？
-2. D3：M4-01 使用模拟 handler（推荐），还是直接接真实平台 API？
-3. D4：Celery Beat 调度回收（推荐），还是独立 reaper 进程？
-4. D5：`webhook` / job producer 的派发契约是否接受？
+1. **D1**：Celery + Redis 作为 Worker 执行层；MySQL 是调度权威。
+2. **D2**：通用唤醒 + DB claim。
+3. **D3**：M4-01 使用模拟 handler。
+4. **D4**：Celery Beat 调度回收。
+5. **D5**：`webhook` / job producer 的派发契约。
 
 > M4-02 可观测性、M4-03 chaos/demo 不在本 Spec 范围。
