@@ -38,7 +38,7 @@
 | fastapi | 0.162.5 | 运行时 | Webhook / 管理 API（M3） | ⏳ 未使用 |
 | starlette | 1.10.0 | 运行时 | FastAPI 的 ASGI 底座 | ⏳ 间接 |
 | uvicorn | 0.54.0 | 运行时 | 跑 ASGI 应用的服务器 | ⏳ 未使用 |
-| celery | 5.7.0 | 运行时 | 异步触发层（M4，可选） | ⏳ 未使用 |
+| celery | 5.7.0 | 运行时 | Worker 执行框架（M4） | ⏳ 未使用 |
 | redis | 8.1.0 | 运行时 | Celery 的 broker / 缓存 | ⏳ 未使用 |
 | httpx | 0.28.1 | 运行时 | HTTP 客户端；`TestClient` 底层 | ⏳ 未使用 |
 | pre-commit | 4.7.0 | 开发 | 提交前自动跑检查 | ⏳ 钩子暂未装 |
@@ -69,7 +69,7 @@
                      ↓
                    MySQL 8.4
 
-  旁路：alembic 改表结构；celery + redis 触发任务；pytest/ruff/mypy 把关质量
+  旁路：alembic 改表结构；celery + redis 执行后台任务；pytest/ruff/mypy 把关质量
 ```
 
 ## 3. 已使用的库
@@ -266,14 +266,14 @@ M1 会实际用它建 `shops` 表。
 三者关系：uvicorn 跑 starlette，starlette 承载 fastapi 的路由。
 M3 用它们接 Webhook。
 
-### 4.3 celery + redis（M4，可选）
+### 4.3 celery + redis（M4）
 
-- **Celery**：分布式任务队列，负责"把任务丢给别的进程去跑"；
+- **Celery**：分布式任务执行框架，负责 Worker、投递和执行；
 - **Redis**：内存存储，这里当 Celery 的 broker（消息中转）。
 
-**注意本项目的立场**：任务的顺序与状态**不由 Celery 保证**，权威源是 MySQL 队列。
-Celery 只做"触发器"，这样即使 Celery 丢消息，数据库里的任务仍在，Beat 扫描能补。
-这个取舍写在 ADR-0001。
+**注意本项目的立场**：Celery 负责 Worker 执行，但任务的顺序与状态**不由 Celery 保证**，权威源是 MySQL 队列。
+Worker 收到 Celery 唤醒后，先向 MySQL 申请执行权（claim/lease）；即使 Celery 丢消息，数据库里的任务仍在，Beat 扫描能补。
+这个取舍写在 ADR-0001 和 ADR-0007。
 
 ### 4.4 httpx（M3）
 
@@ -404,7 +404,7 @@ mypy ──→ mypy_extensions / typing_extensions
 2. **M1**：`SQLAlchemy Session/事务` → `alembic`（迁移）；
 3. **M2**：`SELECT ... FOR UPDATE`、隔离级别、死锁（这些是 MySQL 知识，不是库知识）；
 4. **M3**：`FastAPI` 路由与依赖注入、`httpx` 测试；
-5. **M4**：`Celery` 基本模型（broker/worker/beat），但记住它只是触发器。
+5. **M4**：`Celery` 基本模型（broker/worker/beat），记住它负责执行/投递，不负责任务顺序和业务状态。
 
 ## 11. 自测题
 

@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | Web | FastAPI | Webhook 接收、管理端点 |
 | 调度 | MySQL 队列表 + 租约 | **任务顺序与状态的权威源** |
-| 异步执行 | Celery + Redis（可选触发层） | 只负责触发，不承担顺序保证 |
+| 执行层 | Celery + Redis | Worker 执行框架；任务顺序与状态仍以 MySQL 为权威源 |
 | 存储 | MySQL 8.4 / SQLAlchemy 2.0 / Alembic | 迁移即代码 |
 | 质量 | pytest + ruff + mypy + pre-commit + GitHub Actions | 本地与 CI 同一套命令 |
 
