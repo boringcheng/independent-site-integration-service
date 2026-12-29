@@ -46,6 +46,19 @@ def client(engine: Engine, schema: None) -> Iterator[TestClient]:
         yield test_client
 
 
+@pytest.fixture(autouse=True)
+def wakeup_calls(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """API 测试不连接 Redis；记录应在 commit 后发生的唤醒调用。"""
+    calls: list[int] = []
+
+    def record() -> bool:
+        calls.append(1)
+        return True
+
+    monkeypatch.setattr("app.api.routes.notify_work_available", record)
+    return calls
+
+
 @dataclass(frozen=True)
 class _Shop:
     id: int
@@ -352,3 +365,34 @@ def test_ac_013_unsupported_platform(client: TestClient, engine: Engine, schema:
 
     assert response.status_code == 400
     assert _counts(engine) == (0, 0)
+
+
+def test_ac_014_after_commit_wakeup(
+    client: TestClient,
+    engine: Engine,
+    schema: None,
+    wakeup_calls: list[int],
+) -> None:
+    shop = _make_shop(engine)
+    body = _body({"id": 1})
+    headers = _shopify_headers(body, shop_domain=shop.domain, event_id="evt-014")
+
+    first = client.post("/webhooks/shopify", content=body, headers=headers)
+    assert first.status_code == 200
+    assert len(wakeup_calls) == 1
+
+    duplicate = client.post("/webhooks/shopify", content=body, headers=headers)
+    assert duplicate.status_code == 200
+    assert duplicate.json()["duplicate"] is True
+    assert len(wakeup_calls) == 1
+
+    created = client.post(
+        f"/shops/{shop.id}/tasks",
+        headers=_api_key_headers(),
+        json={
+            "task_type": "inventory_sync",
+            "payload": {"total_items": 4000, "chunk_size": 2000},
+        },
+    )
+    assert created.status_code == 201
+    assert len(wakeup_calls) == 2
