@@ -3,8 +3,8 @@
 面向 Shopify / SHOPLINE 等独立站平台的多店铺数据集成服务。核心不是"调通 API"，
 而是把多店铺同步做成一个**有顺序、有租约、能恢复、能扩展**的后端任务系统。
 
-> 状态：**M3 已完成，下一步 M4**。M3-01 分片、Barrier 与一次性发布，M3-02 Webhook 幂等，
-> M3-03 FastAPI 端点均已实现（见 [Roadmap](#roadmap)）。
+> 状态：**M4 进行中**。M4-01 Celery Worker 运行时已实现；M4-02 可观测性、M4-03 chaos/demo 待做
+> （见 [Roadmap](#roadmap)）。
 
 ## 技术栈
 
@@ -46,6 +46,8 @@ python scripts/dev.py check
 | `python scripts/dev.py typecheck` | mypy |
 | `python scripts/dev.py up` / `down` | 起停 MySQL/Redis |
 | `uvicorn app.api.main:app --reload` | 本地启动 FastAPI 服务 |
+| `celery -A app.celery_app worker --pool=solo --loglevel=INFO` | 启动 Celery Worker（Windows 用 solo 池） |
+| `celery -A app.celery_app beat --loglevel=INFO` | 启动 Celery Beat（补偿/回收） |
 | `pre-commit install` | 安装提交前钩子 |
 
 ## 目录结构
@@ -70,7 +72,7 @@ scripts/
 | M1 | 领域模型 + Alembic 迁移 + 仓储层单测（shops / task_queue / jobs+chunks） | ✅ 已完成 |
 | M2 | 店铺级队列、租约、Fencing、状态机（并发测试） | ✅ 已完成 |
 | M3 | 分片作业（Barrier/Publish）、Webhook 幂等、FastAPI 端点 | ✅ 已完成 |
-| M4 | Worker 运行时、可观测性、demo 与 chaos 演示 | ⏳ 下一步 |
+| M4 | Worker 运行时、可观测性、demo 与 chaos 演示 | 🚧 M4-01 已完成 |
 | M5 | 文档定稿、面试问答材料 | ⏳ |
 
 ## 设计文档
@@ -82,10 +84,12 @@ scripts/
 - [ADR-0004 分片、Barrier 与一次性发布](docs/adr/0004-chunk-barrier-publish.md)
 - [ADR-0005 Webhook 幂等与事件入队](docs/adr/0005-webhook-idempotency.md)
 - [ADR-0006 FastAPI 端点与 Webhook 验签](docs/adr/0006-fastapi-webhook-endpoints.md)
+- [ADR-0007 Celery Worker 运行时与 MySQL 调度权威](docs/adr/0007-worker-runtime.md)
 - [M2-01 Spec 领取、租约与 Fencing](docs/specs/M2-01-claim-lease/spec.md)
 - [M3-01 Spec 分片、Barrier 与发布](docs/specs/M3-01-chunk-barrier-publish/spec.md)
 - [M3-02 Spec Webhook 幂等与事件入队](docs/specs/M3-02-webhook-idempotency/spec.md)
 - [M3-03 Spec FastAPI 端点与 Webhook 验签](docs/specs/M3-03-fastapi/spec.md)
+- [M4-01 Spec Celery Worker 运行时](docs/specs/M4-01-worker-runtime/spec.md)
 - [依赖库详解](docs/learning/libraries.md)
 - [贡献指南](CONTRIBUTING.md)
 - [本地环境](docs/local-env.md)

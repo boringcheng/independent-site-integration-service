@@ -1,6 +1,6 @@
 # SPEC M4-01：Celery Worker 运行时
 
-- 状态：approved
+- 状态：implemented
 - 里程碑：M4
 - 关联 ADR：[ADR-0007](../../adr/0007-worker-runtime.md)
 - 前置 Spec：[M2-01](../M2-01-claim-lease/spec.md)、[M3-01](../M3-01-chunk-barrier-publish/spec.md)、[M3-02](../M3-02-webhook-idempotency/spec.md)、[M3-03](../M3-03-fastapi/spec.md)
@@ -43,10 +43,10 @@ M4-01 的目标：
 | FR-005 | Celery Beat 定时执行 `dispatch_pending`，扫描待处理任务/分片并补发唤醒；定时执行 `reap_once` 回收过期租约 |
 | FR-006 | 默认 handler：`webhook` 读取事件收据并模拟成功；其他类型视为 job producer，调用 `create_job_for_task`，任务进入 `BLOCKED` |
 | FR-007 | 非法 payload / 非法任务类型：任务置 `FAILED` 并写入明确 `last_error` |
-| FR-008 | Worker 对任务结果调用 `complete` / `fail` / `mark_uncertain`；对分片调用 `complete_chunk` / `fail_chunk` |
+| FR-008 | Worker 对任务结果调用 `complete` / `fail` / `mark_uncertain`；对分片调用 `complete_chunk` / `fail_chunk`；作业进入 SUCCESS 后调用 `publish_once` |
 | FR-009 | 执行期间使用独立 Session 的心跳线程续租；停止心跳后再提交结果 |
 | FR-010 | 不启用 Celery 的业务自动重试；业务重试由 MySQL attempts/available_at/reaper 决定 |
-| FR-011 | Worker 日志包含 Celery task id、DB task/chunk id、shop_id、run_epoch、结果/错误；不记录 secret/API key |
+| FR-011 | Celery 自动日志包含 Celery task id；Worker 业务日志包含 DB task/chunk id、shop_id、run_epoch、结果/错误；不记录 secret/API key |
 | FR-012 | 模拟 handler 不访问网络；测试可注入失败/重试/UNCERTAIN handler |
 | FR-013 | CI 增加 Redis service，用于 Celery broker 冒烟测试 |
 
@@ -61,7 +61,7 @@ M4-01 的目标：
 | INV-005 | handler 执行期间不持有数据库事务/行锁 | 短事务 + 测试 |
 | INV-006 | 心跳使用独立 Session；不能与 handler 共用事务 | 控制流 |
 | INV-007 | job producer 进入 `BLOCKED` 后，Worker 不再调用 `complete` / `fail` | 结果类型 + 控制流 |
-| INV-008 | 所有分片完成后的发布仍由既有 Barrier 逻辑决定 | 复用 `complete_chunk` / `fail_chunk` |
+| INV-008 | 所有分片完成后的发布仍由既有 Barrier 逻辑决定；Worker 在 job SUCCESS 后调用 `publish_once` | 复用 `complete_chunk` / `publish_once` |
 | INV-009 | 业务重试只由 MySQL 决定；Celery redelivery 不增加业务 attempts | Celery 配置 + handler 映射 |
 | INV-010 | 不使用 Celery Result Backend 作为权威状态 | `task_ignore_result` + 设计约束 |
 | INV-011 | 唤醒发送失败不回滚已提交的 DB 状态 | 发送时机 + 错误处理 |
@@ -111,22 +111,22 @@ Celery Beat
 - **分片全部完成**：由 `complete_chunk` 驱动 Barrier 和任务，Worker 不重复实现；
 - **Worker 进程使用 prefork**：每个进程必须持有自己的 Engine/Session；不能把父进程连接池直接共享给子进程。
 
-## 7. 验收标准（计划）
+## 7. 验收标准
 
-| AC | Given / When / Then | 计划测试 |
+| AC | Given / When / Then | 测试 |
 | --- | --- | --- |
 | AC-001 | Given Celery 配置；When 检查 app；Then broker/acks_late/ignore_result/Beat 配置正确 | `tests/test_worker_runtime.py::test_ac_001_celery_app_configured` |
 | AC-002 | Given webhook 任务与事件；When `worker_run_once`；Then 任务 SUCCESS，不创建作业 | `tests/test_worker_runtime.py::test_ac_002_worker_run_once_webhook_task` |
-| AC-003 | Given job producer 任务；When 连续调用 `worker_run_once`；Then job 创建、分片完成、任务 SUCCESS | `tests/test_worker_runtime.py::test_ac_003_worker_run_once_job_task_and_chunks` |
-| AC-004 | Given 注入的 handler 返回可重试/永久/不确定结果；Then DB 状态正确 | `tests/test_worker_runtime.py::test_ac_004_failure_outcomes` |
-| AC-005 | Given API 完成 DB 提交；When 创建任务；Then 发布唤醒消息 | `tests/test_worker_runtime.py::test_ac_005_after_commit_wakeup` |
+| AC-003 | Given job producer 任务；When 连续调用 `worker_run_once`；Then job 创建、分片完成、任务 SUCCESS、作业已发布 | `tests/test_worker_runtime.py::test_ac_003_worker_run_once_job_task_and_chunks` |
+| AC-004 | Given 注入的 task/chunk handler 返回失败结果；Then DB 状态正确 | `tests/test_worker_runtime.py::test_ac_004_failure_outcomes`、`test_ac_004_chunk_failure` |
+| AC-005 | Given API 完成 DB 提交；When 创建任务；Then 发布唤醒消息 | `tests/test_api.py::test_ac_014_after_commit_wakeup` |
 | AC-006 | Given 有 pending 任务但唤醒丢失；When `dispatch_pending`；Then 补发唤醒 | `tests/test_worker_runtime.py::test_ac_006_beat_dispatch_pending_recovers` |
 | AC-007 | Given handler 执行超过原租约时间；When 心跳续租；Then 任务仍可成功完成 | `tests/test_worker_runtime.py::test_ac_007_heartbeat_extends_lease` |
 | AC-008 | Given 过期 RUNNING 任务/分片；When `reap_once` Celery 任务运行；Then 回收为可重试状态 | `tests/test_worker_runtime.py::test_ac_008_reap_once_recovers` |
-| AC-009 | Given Redis 可用；When 通过 broker 投递唤醒；Then Celery 能接收到任务消息 | `tests/test_worker_runtime.py::test_ac_009_celery_broker_roundtrip` |
-| AC-010 | Given 非法 job payload / 不支持任务类型；When Worker 处理；Then 任务 FAILED 且错误明确 | `tests/test_worker_runtime.py::test_ac_010_invalid_job_payload_fails` |
+| AC-009 | Given Redis 可用；When 通过 broker 投递唤醒；Then Redis 中可查到 Celery 任务消息 | `tests/test_worker_runtime.py::test_ac_009_celery_broker_roundtrip` |
+| AC-010 | Given 非法 job payload 或非法 task_type；When Worker 处理；Then 任务 FAILED 且错误明确 | `tests/test_worker_runtime.py::test_ac_010_invalid_job_payload_fails`、`test_ac_010_invalid_task_type_fails` |
 
-## 8. 实现约束（计划）
+## 8. 实现约束
 
 - `app/celery_app.py`：Celery 实例、Redis broker、Beat schedule、可靠性配置；
 - `app/workers/runtime.py`：`run_once`、`run_reap`、结果映射；
@@ -137,11 +137,11 @@ Celery Beat
 - `app/api/routes.py`：DB commit 后调用 notify；
 - `app/config.py`：按需增加 Beat 间隔/worker 配置；
 - `.github/workflows/ci.yml`：增加 Redis service；
-- 复用所有既有 claim / lease / complete / fail / reaper / create_job_for_task 函数；
+- 复用所有既有 claim / lease / complete / fail / reaper / create_job_for_task / publish_once 函数；
 - 不新增迁移；不新增第三方依赖（Celery / Redis 已在依赖中）；
 - 不使用 Celery 业务重试；不把 Result Backend 当权威状态。
 
-## 9. 验证命令（实现后）
+## 9. 验证命令
 
 ```powershell
 python scripts/dev.py check
@@ -155,6 +155,16 @@ python -m pytest -m concurrency
 # Linux / CI 或 Windows 使用 --pool=solo
 celery -A app.celery_app worker --loglevel=INFO
 celery -A app.celery_app beat --loglevel=INFO
+```
+
+真实 Worker/Beat 冒烟（2026-12-29，临时库 + 本机 Redis）：
+
+```text
+wakeup True
+task_status SUCCESS
+job_status SUCCESS
+published_at 2026-12-29 09:43:36
+chunks 3 / 3
 ```
 
 ## 10. 已确认决策

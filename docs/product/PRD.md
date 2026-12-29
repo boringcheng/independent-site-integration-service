@@ -53,7 +53,8 @@ Code / Tests       实现与证据
 - M1 数据层已完成：`shops`、`shop_task_queue`、`sync_jobs`、`sync_job_chunks` 均已合并；
 - M2 的领取、租约、Fencing、状态机已完成；
 - M3 的分片 Barrier/Publish、Webhook 幂等、FastAPI 端点已完成；
-- 真实平台 API 与 Worker 运行时尚未开始（M4）。
+- M4-01 Celery Worker 运行时已完成；M4-02 可观测性、M4-03 chaos/demo 尚未开始；
+- 真实平台 API 尚未开始。
 
 ## 2. 目标用户与场景
 
@@ -108,7 +109,7 @@ MVP 明确不做：
 | M1 | 领域模型 + Alembic 迁移 + 仓储层 | 店铺、任务、作业、分片的数据基础 | ✅ 已完成 |
 | M2 | 店铺级队列、租约、Fencing、状态机 | 任务可以被安全领取、续租、回收、提交 | ✅ 已完成 |
 | M3 | 分片 Barrier/Publish、Webhook 幂等、FastAPI 端点 | 任务可拆分执行、重复事件可控、可对外触发 | ✅ 已完成 |
-| M4 | Worker 运行时、可观测性、demo 与 chaos 演示 | 端到端可演示的最小闭环 | ⏳ 下一个 |
+| M4 | Worker 运行时、可观测性、demo 与 chaos 演示 | 端到端可演示的最小闭环 | 🚧 M4-01 已完成 |
 | M5 | 文档定稿、面试问答材料 | 可展示、可复盘的作品 | ⏳ |
 
 **MVP 完成定义**：M4 结束时，能够演示“入队 → 领取 → 执行 → 失败恢复 → 分片发布 → 可观测”的最小闭环。M5 只做文档和表达，不新增产品能力。
