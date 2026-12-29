@@ -10,3 +10,6 @@ _logs/
 .pre-commit-cache/
 
 .idea/
+
+# Celery Beat 本地 schedule 文件
+celerybeat-schedule*

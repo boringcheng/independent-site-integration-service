@@ -67,7 +67,7 @@ worker_run_once()
 
 - `webhook` 任务：读取事件收据，模拟处理并完成；
 - 其他 task_type：视为 job producer，调用 `create_job_for_task`，任务进入 `BLOCKED`；
-- chunk：模拟执行并调用 `complete_chunk` / `fail_chunk`；
+- chunk：模拟执行并调用 `complete_chunk` / `fail_chunk`；作业进入 `SUCCESS` 后调用 `publish_once`；
 - 通过注入/替换 handler 测试重试、永久失败、UNCERTAIN；
 - 不接入真实 Shopify / SHOPLINE API，不访问外网。
 
@@ -123,6 +123,7 @@ Celery Worker
   -> handler
   -> 停止心跳
   -> complete / fail / mark_uncertain / complete_chunk / fail_chunk
+  -> job SUCCESS 时 publish_once
 
 Celery Beat
   -> dispatch_pending：扫描 MySQL，为待处理工作补发唤醒
