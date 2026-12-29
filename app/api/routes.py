@@ -30,6 +30,7 @@ from app.repositories.jobs import get_job
 from app.repositories.shops import get_by_domain, get_shop
 from app.repositories.tasks import enqueue, get_task
 from app.repositories.webhooks import build_event_key, get_event, ingest_webhook
+from app.workers.notify import notify_work_available
 
 router = APIRouter()
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -101,6 +102,8 @@ async def receive_webhook(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     session.commit()
+    if not result.duplicate:
+        notify_work_available()
     return WebhookResponse(
         event_id=result.event_id,
         task_id=result.task_id,
@@ -133,6 +136,7 @@ def create_task(
     )
     response = TaskResponse.model_validate(task)
     session.commit()
+    notify_work_available()
     return response
 
 

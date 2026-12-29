@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     api_key: str = "dev_api_key"
     max_attempts: int = 3
 
+    # Celery Beat 的补偿/回收周期（秒）。
+    worker_dispatch_interval_seconds: int = 5
+    worker_reap_interval_seconds: int = 30
+
 
 @lru_cache
 def get_settings() -> Settings:
