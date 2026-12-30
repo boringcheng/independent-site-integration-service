@@ -22,8 +22,8 @@ from app.api.webhook_security import (
     WebhookRequestError,
     WebhookSignatureError,
     get_adapter,
+    get_webhook_secret,
 )
-from app.config import get_settings
 from app.db import ping
 from app.repositories.errors import ShopNotFoundError
 from app.repositories.jobs import get_job
@@ -58,12 +58,11 @@ async def receive_webhook(
         raise HTTPException(status_code=400, detail="unsupported platform")
 
     raw_body = await request.body()
-    settings = get_settings()
     try:
         envelope = adapter.verify_and_parse(
             request.headers,
             raw_body,
-            settings.webhook_secret,
+            get_webhook_secret(platform),
         )
     except WebhookSignatureError as exc:
         raise HTTPException(status_code=401, detail="invalid signature") from exc
