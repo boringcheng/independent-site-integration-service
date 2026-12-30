@@ -3,8 +3,10 @@
 面向 Shopify / SHOPLINE 等独立站平台的多店铺数据集成服务。核心不是"调通 API"，
 而是把多店铺同步做成一个**有顺序、有租约、能恢复、能扩展**的后端任务系统。
 
-> 状态：**M4 进行中**。M4-01 Celery Worker 运行时已实现；M4-02 可观测性、M4-03 chaos/demo 待做
-> （见 [Roadmap](#roadmap)）。
+> 状态：**M4 进行中**。M4-01 Celery Worker 运行时已实现；SHOPLINE 私有应用入站 Webhook 已接通；
+> M4-02 可观测性、M4-03 chaos/demo 待做（见 [Roadmap](#roadmap)）。
+>
+> 平台边界：Shopify / SHOPLINE 的**入站 Webhook 验签**已实现；真实平台 Admin API 同步尚未实现，Worker handler 仍为模拟实现。
 
 ## 技术栈
 
@@ -85,6 +87,7 @@ scripts/
 - [ADR-0005 Webhook 幂等与事件入队](docs/adr/0005-webhook-idempotency.md)
 - [ADR-0006 FastAPI 端点与 Webhook 验签](docs/adr/0006-fastapi-webhook-endpoints.md)
 - [ADR-0007 Celery Worker 运行时与 MySQL 调度权威](docs/adr/0007-worker-runtime.md)
+- [ADR-0009 SHOPLINE 私有应用入站 Webhook 接入](docs/adr/0009-shopline-private-app-webhook.md)
 - [M2-01 Spec 领取、租约与 Fencing](docs/specs/M2-01-claim-lease/spec.md)
 - [M3-01 Spec 分片、Barrier 与发布](docs/specs/M3-01-chunk-barrier-publish/spec.md)
 - [M3-02 Spec Webhook 幂等与事件入队](docs/specs/M3-02-webhook-idempotency/spec.md)

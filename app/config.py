@@ -38,6 +38,11 @@ class Settings(BaseSettings):
     api_key: str = "dev_api_key"
     max_attempts: int = 3
 
+    # SHOPLINE 应用凭证；当前仅用于 Webhook 验签与后续 Admin API 接入。
+    shopline_app_key: str = ""
+    shopline_app_secret: str = ""
+    shopline_access_token: str = ""
+
     # Celery Beat 的补偿/回收周期（秒）。
     worker_dispatch_interval_seconds: int = 5
     worker_reap_interval_seconds: int = 30

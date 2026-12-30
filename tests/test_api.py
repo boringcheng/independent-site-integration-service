@@ -361,7 +361,7 @@ def test_ac_012_response_redaction(client: TestClient, engine: Engine, schema: N
 
 def test_ac_013_unsupported_platform(client: TestClient, engine: Engine, schema: None) -> None:
     body = _body({"id": 1})
-    response = client.post("/webhooks/shopline", content=body)
+    response = client.post("/webhooks/amazon", content=body)
 
     assert response.status_code == 400
     assert _counts(engine) == (0, 0)
